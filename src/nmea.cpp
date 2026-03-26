@@ -66,7 +66,7 @@ GPSDriverNMEA::GPSDriverNMEA(GPSCallbackPtr callback, void *callback_user,
 			     sensor_gps_s *gps_position,
 			     satellite_info_s *satellite_info,
 			     float heading_offset) :
-	GPSHelper(callback, callback_user),
+	GPSBaseStationSupport(callback, callback_user),
 	_gps_position(gps_position),
 	_satellite_info(satellite_info),
 	_heading_offset(heading_offset)

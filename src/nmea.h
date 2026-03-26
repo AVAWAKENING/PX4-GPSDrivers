@@ -46,13 +46,14 @@
 
 #include "gps_helper.h"
 #include "unicore.h"
+#include "base_station.h"
 
 class RTCMParsing;
 
 #define NMEA_RECV_BUFFER_SIZE 1024
 #define NMEA_DEFAULT_BAUDRATE 115200
 
-class GPSDriverNMEA : public GPSHelper
+class GPSDriverNMEA : public GPSBaseStationSupport
 {
 public:
 	/**
