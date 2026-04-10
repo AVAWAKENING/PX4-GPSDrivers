@@ -60,7 +60,7 @@
 
 /**** Warning macros, disable to save memory */
 #define NMEA_WARN(...)         {GPS_WARN(__VA_ARGS__);}
-#define NMEA_DEBUG(...)        {/*GPS_WARN(__VA_ARGS__);*/}
+#define NMEA_DEBUG(...)        {GPS_WARN(__VA_ARGS__);}
 
 GPSDriverNMEA::GPSDriverNMEA(GPSCallbackPtr callback, void *callback_user,
 			     sensor_gps_s *gps_position,
@@ -1197,34 +1197,93 @@ int GPSDriverNMEA::configure(unsigned &baudrate, const GPSConfig &config)
 		if (_POS_received || ret > 0) {
 			return 0;
 		}
-	}
 
-	// If we haven't found the GPS with the defined baudrate, we try other rates
-	const unsigned baudrates_to_try[] = {9600, 19200, 38400, 57600, 115200, 230400};
-	unsigned test_baudrate;
+		// For WTRTK devices with fixed baudrate, try once more with longer timeout
+		// WTRTK uses fixed 115200 baudrate, skip scanning other rates
+		if (baudrate == 115200) {
+			NMEA_DEBUG("WTRTK: Retrying with 115200 baudrate (extended timeout)");
+			decodeInit();
+			ret = receive(1000); // Extended timeout for WTRTK
+			gps_usleep(2000);
+			
+			if (_POS_received || ret > 0) {
+				return 0;
+			}
+			
+			// If still no response, keep 115200 and continue
+			NMEA_DEBUG("WTRTK: No response at 115200, but keeping this baudrate");
+			setBaudrate(115200);
+		} else {
+			// For other baudrates, try scanning
+			// If we haven't found the GPS with the defined baudrate, we try other rates
+			const unsigned baudrates_to_try[] = {9600, 19200, 38400, 57600, 115200, 230400};
+			unsigned test_baudrate;
 
-	for (unsigned int baud_i = 0; !_POS_received
-	     && baud_i < sizeof(baudrates_to_try) / sizeof(baudrates_to_try[0]); baud_i++) {
+			for (unsigned int baud_i = 0; !_POS_received
+			     && baud_i < sizeof(baudrates_to_try) / sizeof(baudrates_to_try[0]); baud_i++) {
 
-		test_baudrate = baudrates_to_try[baud_i];
-		setBaudrate(test_baudrate);
+				test_baudrate = baudrates_to_try[baud_i];
+				setBaudrate(test_baudrate);
 
-		NMEA_DEBUG("baudrate set to %i", test_baudrate);
+				NMEA_DEBUG("baudrate set to %i", test_baudrate);
 
-		decodeInit();
-		int ret = receive(400);
-		gps_usleep(2000);
+				decodeInit();
+				int ret = receive(400);
+				gps_usleep(2000);
 
-		// If a valid POS message is received we have GPS
-		if (_POS_received || ret > 0) {
-			return 0;
+				// If a valid POS message is received we have GPS
+				if (_POS_received || ret > 0) {
+					return 0;
+				}
+			}
+
+			// If nothing is found we leave the specified or default
+			if (baudrate > 0) {
+				setBaudrate(baudrate);
+			} else {
+				setBaudrate(NMEA_DEFAULT_BAUDRATE);
+			}
 		}
+	} else {
+		// No baudrate specified, use default
+		setBaudrate(NMEA_DEFAULT_BAUDRATE);
 	}
 
-	// If nothing is found we leave the specified or default
-	if (baudrate > 0) {
-		return setBaudrate(baudrate);
+	// WTRTK Base Station Configuration
+	if (_output_mode == OutputMode::RTCM) {
+		gps_usleep(100000); // Wait 100ms for device to be ready
+
+		// Clear existing base position before setting new one
+		write("FIX NONE\r\n", 10);
+		NMEA_DEBUG("WTRTK: Sent FIX NONE command (clear existing position)");
+		gps_usleep(100000); // Wait 100ms
+
+		if (_base_settings.type == BaseSettingsType::survey_in) {
+			// Survey-In mode: FIX BASE TIME DISTANCE
+			char cmd[128];
+			int time_sec = _base_settings.settings.survey_in.min_dur;
+			snprintf(cmd, sizeof(cmd), "FIX BASE %d 0\r\n", time_sec);
+			write(cmd, strlen(cmd));
+			NMEA_DEBUG("WTRTK: Sent FIX BASE command (Survey-In): %s", cmd);
+			gps_usleep(100000); // Wait 100ms
+
+		} else if (_base_settings.type == BaseSettingsType::fixed_position) {
+			// Fixed Position mode: FIX POSITION B L H
+			char cmd[256];
+			double lat = _base_settings.settings.fixed_position.latitude;
+			double lon = _base_settings.settings.fixed_position.longitude;
+			float alt = _base_settings.settings.fixed_position.altitude;
+			snprintf(cmd, sizeof(cmd), "FIX POSITION %.9f %.9f %.4f\r\n", lat, lon, alt);
+			write(cmd, strlen(cmd));
+			NMEA_DEBUG("WTRTK: Sent FIX POSITION command: %s", cmd);
+			gps_usleep(100000); // Wait 100ms
+		}
+
+		// Save configuration to flash
+		write("SAVECONFIG\r\n", 12);
+		NMEA_DEBUG("WTRTK: Sent SAVECONFIG command");
+		gps_usleep(100000); // Wait 100ms
 	}
 
-	return setBaudrate(NMEA_DEFAULT_BAUDRATE);
+	return 0;
 }
