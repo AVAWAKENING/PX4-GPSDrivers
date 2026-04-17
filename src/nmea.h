@@ -128,4 +128,9 @@ private:
 	RTCMParsing *_rtcm_parsing{nullptr};
 
 	float _heading_offset;
+	
+	// 保存上一次的有效航向数据（用于处理空HDT消息）
+	float _last_valid_heading_deg{NAN};
+	float _last_valid_heading_stddev_deg{NAN};
+	bool _heading_data_valid{false};
 };

@@ -357,16 +357,30 @@ int GPSDriverNMEA::handleMessage(int len)
 
 		f1 Last computed heading value, in degrees (0-359.99)
 		T "T" for "True"
+		
+		Note: Some devices send empty heading field when stationary:
+		$GPHDT,,T*1B - in this case, we use the last valid heading data
 		 */
 
-		float heading_deg = 0.f;
-
 		if (bufptr && *(++bufptr) != ',') {
-			heading_deg = strtof(bufptr, &endp); bufptr = endp;
+			// 收到有效的航向数据
+			float heading_deg = strtof(bufptr, &endp); bufptr = endp;
+			
+			// 保存有效航向数据
+			_last_valid_heading_deg = heading_deg;
+			_last_valid_heading_stddev_deg = NAN;
+			_heading_data_valid = true;
+			
+			// 更新航向
 			handleHeading(heading_deg, NAN);
+			_HEAD_received = true;
+			
+		} else if (_heading_data_valid) {
+			// 收到空消息，但之前有有效数据，使用上一次的有效航向
+			handleHeading(_last_valid_heading_deg, _last_valid_heading_stddev_deg);
+			_HEAD_received = true;
 		}
-
-		_HEAD_received = true;
+		// 如果收到空消息且之前没有有效数据，不设置 _HEAD_received
 
 	} else if ((memcmp(_rx_buffer + 3, "GNS,", 4) == 0) && (fieldCount >= 12)) {
 
