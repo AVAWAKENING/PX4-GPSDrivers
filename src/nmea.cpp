@@ -1249,41 +1249,5 @@ int GPSDriverNMEA::configure(unsigned &baudrate, const GPSConfig &config)
 		setBaudrate(NMEA_DEFAULT_BAUDRATE);
 	}
 
-	// WTRTK Base Station Configuration
-	if (_output_mode == OutputMode::RTCM) {
-		gps_usleep(100000); // Wait 100ms for device to be ready
-
-		// Clear existing base position before setting new one
-		write("FIX NONE\r\n", 10);
-		NMEA_DEBUG("WTRTK: Sent FIX NONE command (clear existing position)");
-		gps_usleep(100000); // Wait 100ms
-
-		if (_base_settings.type == BaseSettingsType::survey_in) {
-			// Survey-In mode: FIX BASE TIME DISTANCE
-			char cmd[128];
-			int time_sec = _base_settings.settings.survey_in.min_dur;
-			snprintf(cmd, sizeof(cmd), "FIX BASE %d 0\r\n", time_sec);
-			write(cmd, strlen(cmd));
-			NMEA_DEBUG("WTRTK: Sent FIX BASE command (Survey-In): %s", cmd);
-			gps_usleep(100000); // Wait 100ms
-
-		} else if (_base_settings.type == BaseSettingsType::fixed_position) {
-			// Fixed Position mode: FIX POSITION B L H
-			char cmd[256];
-			double lat = _base_settings.settings.fixed_position.latitude;
-			double lon = _base_settings.settings.fixed_position.longitude;
-			float alt = _base_settings.settings.fixed_position.altitude;
-			snprintf(cmd, sizeof(cmd), "FIX POSITION %.9f %.9f %.4f\r\n", lat, lon, alt);
-			write(cmd, strlen(cmd));
-			NMEA_DEBUG("WTRTK: Sent FIX POSITION command: %s", cmd);
-			gps_usleep(100000); // Wait 100ms
-		}
-
-		// Save configuration to flash
-		write("SAVECONFIG\r\n", 12);
-		NMEA_DEBUG("WTRTK: Sent SAVECONFIG command");
-		gps_usleep(100000); // Wait 100ms
-	}
-
 	return 0;
 }
